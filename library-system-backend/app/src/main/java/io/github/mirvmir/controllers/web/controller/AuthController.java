@@ -14,9 +14,12 @@ import io.github.mirvmir.useCases.services.outputs.RegisterOutput;
 import io.github.mirvmir.useCases.services.outputs.LoginOutput;
 import io.github.mirvmir.useCases.services.outputs.TokenOutput;
 import jakarta.servlet.http.HttpServletResponse;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.ResponseCookie;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
+
+import java.time.Duration;
 
 @RestController
 @RequestMapping("/auth")
@@ -25,6 +28,12 @@ public class AuthController {
     private final RefreshService refreshService;
     private final AuthService authService;
     private final CreateBasketService createBasketService;
+
+    @Value("${app.auth.cookie.secure:false}")
+    private boolean cookieSecure;
+
+    @Value("${app.auth.cookie.same-site:Lax}")
+    private String cookieSameSite;
 
     public AuthController(RefreshService refreshService,
                           AuthService authService,
@@ -42,21 +51,14 @@ public class AuthController {
         CustomUserDetails user = (CustomUserDetails) auth.getPrincipal();
 
         TokenOutput tokens = authService.generateToken(user.getId(), auth.getAuthorities());
-
-        ResponseCookie cookie = ResponseCookie.from("refresh_token", tokens.refreshToken())
-                .httpOnly(true)
-                .secure(true)
-                .path("/")
-                .sameSite("Strict")
-                .build();
-        response.addHeader("Set-Cookie", cookie.toString());
+        response.addHeader("Set-Cookie", createRefreshCookie(tokens.refreshToken()).toString());
 
         return new LoginResponse(tokens.accessToken());
     }
 
     @PostMapping("/register")
     public RegisterResponse register(@RequestBody RegisterRq request,
-                                  HttpServletResponse response) {
+                                     HttpServletResponse response) {
         RegisterOutput output = authService.register(request);
         Authentication auth = output.authentication();
         CustomUserDetails user = (CustomUserDetails) auth.getPrincipal();
@@ -64,14 +66,7 @@ public class AuthController {
         TokenOutput tokens = authService.generateToken(user.getId(), auth.getAuthorities());
 
         createBasketService.execute();
-
-        ResponseCookie cookie = ResponseCookie.from("refresh_token", tokens.refreshToken())
-                .httpOnly(true)
-                .secure(true)
-                .path("/")
-                .sameSite("Strict")
-                .build();
-        response.addHeader("Set-Cookie", cookie.toString());
+        response.addHeader("Set-Cookie", createRefreshCookie(tokens.refreshToken()).toString());
 
         return new RegisterResponse(tokens.accessToken());
     }
@@ -82,17 +77,39 @@ public class AuthController {
             HttpServletResponse response
     ) {
         RefreshOutput output = refreshService.execute(rawToken);
-
         TokenOutput tokens = authService.generateToken(output.userId(), output.authorities());
 
-        ResponseCookie cookie = ResponseCookie.from("refresh_token", tokens.refreshToken())
-                .httpOnly(true)
-                .secure(true)
-                .path("/")
-                .sameSite("Strict")
-                .build();
-        response.addHeader("Set-Cookie", cookie.toString());
+        response.addHeader("Set-Cookie", createRefreshCookie(tokens.refreshToken()).toString());
 
         return new AccessTokenResponse(tokens.accessToken());
+    }
+
+    @PostMapping("/logout")
+    public void logout(
+            @CookieValue(name = "refresh_token", required = false) String rawToken,
+            HttpServletResponse response
+    ) {
+        refreshService.logout(rawToken);
+        response.addHeader("Set-Cookie", deleteRefreshCookie().toString());
+    }
+
+    private ResponseCookie createRefreshCookie(String refreshToken) {
+        return ResponseCookie.from("refresh_token", refreshToken)
+                .httpOnly(true)
+                .secure(cookieSecure)
+                .path("/")
+                .sameSite(cookieSameSite)
+                .maxAge(Duration.ofDays(30))
+                .build();
+    }
+
+    private ResponseCookie deleteRefreshCookie() {
+        return ResponseCookie.from("refresh_token", "")
+                .httpOnly(true)
+                .secure(cookieSecure)
+                .path("/")
+                .sameSite(cookieSameSite)
+                .maxAge(0)
+                .build();
     }
 }

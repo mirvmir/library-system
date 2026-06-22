@@ -29,7 +29,7 @@ public class HibernateRefreshTokenRepository implements RefreshTokenRepository {
     public RefreshToken save(RefreshToken refreshToken) {
         Session session = sessionFactory.getCurrentSession();
 
-        session.persist(refreshToken);
+        session.merge(refreshToken);
         return refreshToken;
     }
 
@@ -37,5 +37,16 @@ public class HibernateRefreshTokenRepository implements RefreshTokenRepository {
     public void delete(RefreshToken refreshToken) {
         Session session = sessionFactory.getCurrentSession();
         session.remove(refreshToken);
+    }
+
+    public RefreshToken findByUserId(Long userId) {
+        Session session = sessionFactory.getCurrentSession();
+
+        return session.createQuery(
+                        "from RefreshToken rt where rt.user.id = :userId",
+                        RefreshToken.class
+                )
+                .setParameter("userId", userId)
+                .uniqueResult();
     }
 }

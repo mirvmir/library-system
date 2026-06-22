@@ -26,6 +26,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Duration;
+import java.time.LocalDateTime;
 import java.util.Collection;
 import java.util.UUID;
 
@@ -98,19 +99,35 @@ public class DefaultAuthService implements AuthService {
     @Override
     @Transactional
     public TokenOutput generateToken(Long userId, Collection<? extends GrantedAuthority> authorities) {
+        User user = userRepo.findById(userId);
+
+        if (user == null) {
+            throw new IllegalArgumentException("Пользователь не найден: " + userId);
+        }
+
         String accessToken = jwtService.generateToken(userId, authorities);
 
-        String rawToken = UUID.randomUUID().toString();
-        String tokenHash = refreshTokenHasher.hash(rawToken);
+        String rawRefreshToken = UUID.randomUUID().toString();
+        String refreshTokenHash = refreshTokenHasher.hash(rawRefreshToken);
 
-        RefreshToken refreshToken = new RefreshToken(
-                userRepo.findById(userId),
-                tokenHash,
-                Duration.parse(expirationTime)
-        );
+        RefreshToken refreshToken = tokenRepo.findByUserId(userId);
+
+        Duration refreshExpiration = Duration.parse(expirationTime);
+        if (refreshToken == null) {
+            refreshToken = new RefreshToken(
+                    user,
+                    refreshTokenHash,
+                    refreshExpiration
+            );
+        } else {
+            refreshToken.updateToken(
+                    refreshTokenHash,
+                    refreshExpiration
+            );
+        }
+
         tokenRepo.save(refreshToken);
-        // Подумать над ошибками возможными!!!!!! Потому что они если вылезут, то уже после flush...
 
-        return new TokenOutput(accessToken, tokenHash);
+        return new TokenOutput(accessToken, rawRefreshToken);
     }
 }

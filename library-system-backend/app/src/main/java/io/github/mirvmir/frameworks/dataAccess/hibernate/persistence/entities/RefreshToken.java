@@ -35,15 +35,39 @@ public class RefreshToken {
         this.tokenHash = tokenHash;
 
         Instant now = Instant.now();
-        this.createdAt = Instant.from(now);
-        this.expiresAt = Instant.from(now.plus(expiration));
+        this.createdAt = now;
+        this.expiresAt = now.plus(expiration);
+    }
+
+    public Long getId() {
+        return id;
+    }
+
+    public User getUser() {
+        return user;
+    }
+
+    public String getTokenHash() {
+        return tokenHash;
+    }
+
+    public Instant getCreatedAt() {
+        return createdAt;
     }
 
     public Instant getExpiresAt() {
         return expiresAt;
     }
 
-    public User getUser() {
-        return user;
+    public boolean isExpired() {
+        return Instant.now().isAfter(expiresAt);
+    }
+
+    public void updateToken(String tokenHash, Duration expiration) {
+        Instant now = Instant.now();
+
+        this.tokenHash = tokenHash;
+        this.createdAt = now;
+        this.expiresAt = now.plus(expiration);
     }
 }

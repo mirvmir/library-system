@@ -62,4 +62,20 @@ public class DefaultRefreshService implements RefreshService {
                 List.of(new SimpleGrantedAuthority("ROLE_" + role.name()))
         );
     }
+
+    @Override
+    @Transactional
+    public void logout(String rawRefreshToken) {
+        if (rawRefreshToken == null || rawRefreshToken.isBlank()) {
+            return;
+        }
+
+        String tokenHash = tokenHasher.hash(rawRefreshToken);
+
+        RefreshToken refreshToken = tokenRepo.findByTokenHash(tokenHash);
+
+        if (refreshToken != null) {
+            tokenRepo.delete(refreshToken);
+        }
+    }
 }
